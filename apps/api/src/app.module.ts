@@ -9,6 +9,9 @@ import { ItemsModule } from './items/items.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QueueModule } from './queue/queue.module';
 import { StorageModule } from './storage/storage.module';
+import { StyleProfileModule } from './style-profile/style-profile.module';
+import { UsersModule } from './users/users.module';
+import { WeatherModule } from './weather/weather.module';
 
 @Module({
   imports: [
@@ -20,10 +23,13 @@ import { StorageModule } from './storage/storage.module';
     QueueModule,
     AiModule,
     ImagesModule,
+    WeatherModule,
     // Registers the global AuthGuard: every route needs a session unless @Public().
     AuthModule,
     HealthModule,
     ItemsModule,
+    UsersModule,
+    StyleProfileModule,
   ],
 })
 export class AppModule {}
