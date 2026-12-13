@@ -168,11 +168,11 @@ export class ItemsService {
    * Database row -> API response. This is where internal columns (storage
    * keys, raw AI output) are dropped and the photo becomes a signed URL.
    */
-  private async toItem(item: ItemModel): Promise<Item> {
+  async toItem(item: ItemModel): Promise<Item> {
     return {
       id: item.id,
       status: item.status,
-      // The background-removed cutout once Phase 2 makes one, else the original.
+      // The background-removed cutout once tagging made one, else the original.
       imageUrl: await this.storage.createDownloadUrl(item.cutoutKey ?? item.originalKey),
       category: item.category,
       subcategory: item.subcategory,
