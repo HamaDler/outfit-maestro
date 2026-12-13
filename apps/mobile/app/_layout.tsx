@@ -52,7 +52,9 @@ export default function RootLayout() {
           <Stack.Screen name="build" options={{ title: 'Build an outfit' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
+          {/* In a group so it sorts before "health": signed out, the router falls back to the
+              first unguarded screen in sort order, and groups sort first. */}
+          <Stack.Screen name="(auth)/sign-in" options={{ title: 'Sign in' }} />
         </Stack.Protected>
         <Stack.Screen name="health" options={{ title: 'API status' }} />
       </Stack>

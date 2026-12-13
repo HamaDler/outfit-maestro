@@ -1,7 +1,7 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Button, StyleSheet, Text, TextInput, View } from 'react-native';
-import { authClient } from '../lib/auth-client';
+import { authClient } from '../../lib/auth-client';
 
 type Mode = 'sign-in' | 'sign-up';
 
