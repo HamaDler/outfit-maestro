@@ -18,6 +18,8 @@ import type {
   UploadContentType,
   UploadUrlResponse,
 } from '@wardrobe/shared';
+import { fetch as expoFetch } from 'expo/fetch';
+import { File } from 'expo-file-system';
 import { UPLOAD_CONTENT_TYPES } from '@wardrobe/shared';
 import { authClient } from './auth-client';
 import { apiUrl } from './config';
@@ -117,8 +119,12 @@ async function uploadPhoto(uploadUrlPath: string, photo: PickedPhoto): Promise<s
 
   // 2. Upload the bytes straight to storage (not through the API). No Cookie
   //    header: the signature in the URL is the permission.
-  const file = await (await fetch(photo.uri)).blob();
-  const upload = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType }, body: file });
+  //    fetch() can't read local file:// URIs (it answers "File not found"
+  //    instead of throwing), so read the photo with expo-file-system. Its
+  //    File is a Blob that expo/fetch streams as the request body.
+  const file = new File(photo.uri);
+  if (!file.exists || file.size === 0) throw new Error('Could not read the photo on this phone');
+  const upload = await expoFetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType }, body: file });
   if (!upload.ok) throw new Error(`Photo upload failed (HTTP ${upload.status})`);
   return key;
 }

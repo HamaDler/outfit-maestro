@@ -1,6 +1,6 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import type { Job } from 'bullmq';
+import { type Job, UnrecoverableError } from 'bullmq';
 import { AiService } from '../ai/ai.service';
 import { BackgroundRemovalService } from '../images/background-removal.service';
 import { toModelJpeg } from '../images/images';
@@ -34,6 +34,19 @@ export class TagItemProcessor extends WorkerHost {
   }
 
   async process(job: Job<TagItemJob>): Promise<void> {
+    try {
+      await this.run(job);
+    } catch (error) {
+      // sharp (and the ONNX pipeline, which uses it) can't decode the file.
+      // Retrying can't fix a broken file, so fail now instead of 3 times.
+      if (error instanceof Error && /unsupported image format|corrupt|premature end/i.test(error.message)) {
+        throw new UnrecoverableError(`Photo can't be read as an image: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  private async run(job: Job<TagItemJob>): Promise<void> {
     const item = await this.prisma.item.findUnique({ where: { id: job.data.itemId } });
     if (!item) return; // deleted while queued: nothing to do
 
@@ -87,7 +100,8 @@ export class TagItemProcessor extends WorkerHost {
   @OnWorkerEvent('failed')
   async onFailed(job: Job<TagItemJob> | undefined, error: Error): Promise<void> {
     if (!job) return;
-    const final = job.attemptsMade >= (job.opts.attempts ?? 1);
+    // UnrecoverableError skips the remaining attempts, so it is final too.
+    const final = error instanceof UnrecoverableError || error.name === 'UnrecoverableError' || job.attemptsMade >= (job.opts.attempts ?? 1);
     this.logger.error(`tag-item ${job.data.itemId} attempt ${job.attemptsMade} failed: ${error.message}`);
     if (final) {
       await this.prisma.item.updateMany({ where: { id: job.data.itemId }, data: { status: 'FAILED' } });

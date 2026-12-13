@@ -110,6 +110,12 @@ export class StorageService implements OnModuleInit {
     return Buffer.from(await res.Body.transformToByteArray());
   }
 
+  /** Reads only the first bytes of an object (an HTTP Range request), e.g. to check its file type. */
+  async readHead(key: string, bytes = 16): Promise<Buffer> {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${bytes - 1}` }));
+    return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : Buffer.alloc(0);
+  }
+
   /** Writes an object the API produced itself (cutouts, try-on results). */
   async putObject(key: string, body: Buffer | Uint8Array, contentType: string): Promise<void> {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));

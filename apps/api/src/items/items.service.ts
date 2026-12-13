@@ -13,6 +13,7 @@ import type { ItemModel } from '../generated/prisma/models';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { TAG_ITEM_QUEUE, type TagItemJob } from '../queue/queue.module';
+import { sniffImageType } from '../images/images';
 import { StorageService } from '../storage/storage.service';
 
 const EXTENSIONS: Record<UploadContentType, string> = {
@@ -119,6 +120,10 @@ export class ItemsService {
     if (stored.size > MAX_UPLOAD_BYTES) {
       await this.storage.delete(key);
       throw new BadRequestException(`Photo is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
+    }
+    if (!sniffImageType(await this.storage.readHead(key))) {
+      await this.storage.delete(key);
+      throw new BadRequestException('The upload is not a JPEG, PNG or WebP image');
     }
 
     // Status starts as PROCESSING (schema default). The tag-item job removes

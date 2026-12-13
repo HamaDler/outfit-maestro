@@ -41,8 +41,8 @@ export default function HealthScreen() {
       </Text>
       {typeof db?.message === 'string' && <Text style={styles.down}>{db.message}</Text>}
       <Button title={isFetching ? 'Refreshing…' : 'Refresh'} onPress={() => refetch()} disabled={isFetching} />
-      {/* "/(tabs)/index" is the wardrobe tab when signed in; signed out, the router's guard sends it to sign-in. */}
-      <Button title="Continue to app" onPress={() => router.replace('/(tabs)/index')} />
+      {/* "/" is the wardrobe tab when signed in; signed out, the router's guard sends it to sign-in. */}
+      <Button title="Continue to app" onPress={() => router.replace('/')} />
     </View>
   );
 }

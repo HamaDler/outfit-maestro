@@ -9,6 +9,7 @@ import {
 } from '@wardrobe/shared';
 import type { BodyPhotoModel } from '../generated/prisma/models';
 import { PrismaService } from '../prisma/prisma.service';
+import { sniffImageType } from '../images/images';
 import { StorageService } from '../storage/storage.service';
 
 const EXTENSIONS: Record<UploadContentType, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -43,6 +44,10 @@ export class BodyPhotosService {
     if (stored.size > MAX_UPLOAD_BYTES) {
       await this.storage.delete(input.key);
       throw new BadRequestException(`Photo is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
+    }
+    if (!sniffImageType(await this.storage.readHead(input.key))) {
+      await this.storage.delete(input.key);
+      throw new BadRequestException('The upload is not a JPEG, PNG or WebP image');
     }
 
     // The first photo is always the default; there must be exactly one.
