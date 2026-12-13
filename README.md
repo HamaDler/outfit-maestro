@@ -26,6 +26,7 @@ cp apps/mobile/.env.example apps/mobile/.env      # set your computer's LAN IP
 
 pnpm db:up                                 # start Postgres in Docker
 pnpm build:shared                          # build packages/shared to dist/
+pnpm --filter @wardrobe/api prisma:migrate  # apply migrations: create the tables
 pnpm --filter @wardrobe/api prisma:generate # generate the Prisma client into src/generated
 
 pnpm dev:api      # terminal 1: http://<LAN-IP>:3000/api
@@ -36,8 +37,26 @@ Find your LAN IP with `ipconfig` on Windows (IPv4 Address of your Wi-Fi adapter)
 `ipconfig getifaddr en0` on macOS.
 
 Other scripts: `pnpm db:down` stops the container and keeps the data volume
-(`docker compose down -v` would also delete the data). In `apps/api`, `prisma:migrate` and
-`prisma:studio` are ready for when there are models.
+(`docker compose down -v` would also delete the data). `pnpm --filter @wardrobe/api prisma:studio`
+opens a browser UI to view and edit the database.
+
+## Changing the database schema
+
+1. Edit `apps/api/prisma/schema.prisma`.
+2. `pnpm --filter @wardrobe/api prisma:migrate --name <what_changed>` writes a new SQL file in
+   `prisma/migrations/` and applies it. Commit that file.
+3. `pnpm --filter @wardrobe/api prisma:generate` updates the TypeScript client. Since Prisma 7,
+   `migrate` no longer does this for you.
+
+If you change the `Category` or `Season` enums, update `CATEGORIES` / `SEASONS` in
+`packages/shared/src/clothing-item.ts` to match.
+
+## API endpoints
+
+| Endpoint | Body | Response |
+| --- | --- | --- |
+| `GET /api/items` | | 200, items newest first |
+| `POST /api/items` | `{ name, category, color, season? }` | 201, the created item. 400 with messages if invalid |
 
 ## Health endpoints
 

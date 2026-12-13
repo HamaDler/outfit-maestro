@@ -1,52 +1,75 @@
 import { useQuery } from '@tanstack/react-query';
-import type { HealthIndicatorResult } from '@wardrobe/shared';
-import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native';
-import { fetchReadiness } from '../lib/api';
+import type { ClothingItem } from '@wardrobe/shared';
+import { Link } from 'expo-router';
+import { ActivityIndicator, Button, FlatList, StyleSheet, Text, View } from 'react-native';
+import { fetchItems, ITEMS_QUERY_KEY } from '../lib/api';
 
-export default function HealthScreen() {
+export default function ItemsScreen() {
   const { data, error, isPending, isFetching, refetch } = useQuery({
-    queryKey: ['health', 'ready'],
-    queryFn: fetchReadiness,
+    queryKey: ITEMS_QUERY_KEY,
+    queryFn: fetchItems,
   });
 
-  if (isPending) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text>Checking API…</Text>
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.title}>API unreachable</Text>
-        <Text style={styles.down}>{error.message}</Text>
-        <Button title="Retry" onPress={() => refetch()} disabled={isFetching} />
-      </View>
-    );
-  }
-
-  // The "database" check appears in `details` whether it is up or down.
-  const db: HealthIndicatorResult | undefined = data.details.database;
-
   return (
-    <View style={styles.center}>
-      <Text style={styles.title}>API: reachable</Text>
-      <Text style={data.status === 'ok' ? styles.up : styles.down}>Overall: {data.status}</Text>
-      <Text style={db?.status === 'up' ? styles.up : styles.down}>
-        Database: {db?.status ?? 'unknown'}
+    <View style={styles.screen}>
+      <View style={styles.toolbar}>
+        <Link href="/add-item" asChild>
+          <Button title="+ Add item" />
+        </Link>
+        <Link href="/health" style={styles.link}>
+          API status
+        </Link>
+      </View>
+
+      {isPending ? (
+        <ActivityIndicator style={styles.center} />
+      ) : error ? (
+        <View style={styles.center}>
+          <Text style={styles.error}>{error.message}</Text>
+          <Button title="Retry" onPress={() => refetch()} />
+        </View>
+      ) : (
+        <FlatList
+          data={data}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <ItemRow item={item} />}
+          // Pull down to refresh.
+          refreshing={isFetching}
+          onRefresh={refetch}
+          ListEmptyComponent={<Text style={styles.empty}>No items yet. Add your first one.</Text>}
+          contentContainerStyle={styles.list}
+        />
+      )}
+    </View>
+  );
+}
+
+function ItemRow({ item }: { item: ClothingItem }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.name}>{item.name}</Text>
+      <Text style={styles.meta}>
+        {item.category} · {item.color}
+        {item.season ? ` · ${item.season.replace('_', ' ')}` : ''}
       </Text>
-      {typeof db?.message === 'string' && <Text style={styles.down}>{db.message}</Text>}
-      <Button title={isFetching ? 'Refreshing…' : 'Refresh'} onPress={() => refetch()} disabled={isFetching} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+  },
+  link: { color: '#2563eb', fontSize: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  title: { fontSize: 20, fontWeight: '600' },
-  up: { color: 'green', fontSize: 16 },
-  down: { color: 'crimson', fontSize: 16, textAlign: 'center' },
+  error: { color: 'crimson', textAlign: 'center' },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 8 },
+  empty: { textAlign: 'center', color: '#666', marginTop: 32 },
+  row: { padding: 14, borderRadius: 10, backgroundColor: '#f2f2f2' },
+  name: { fontSize: 17, fontWeight: '600' },
+  meta: { marginTop: 4, color: '#555', textTransform: 'capitalize' },
 });

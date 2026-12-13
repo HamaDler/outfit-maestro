@@ -1,4 +1,4 @@
-// No models yet. The URL is configured in prisma.config.ts (Prisma 7).
+// The URL is configured in prisma.config.ts (Prisma 7).
 datasource db {
   provider = "postgresql"
 }
@@ -11,4 +11,38 @@ generator client {
   // Nest's default build (no "type": "module") compiles to CommonJS, so the
   // generated client must be CommonJS too (it uses __dirname, not import.meta.url).
   moduleFormat = "cjs"
+}
+
+// Postgres enums: the database itself rejects any value not listed here.
+// Lowercase values so they match the strings the API and app send over JSON.
+// Keep in sync with CATEGORIES / SEASONS in packages/shared.
+enum Category {
+  top
+  bottom
+  outerwear
+  shoes
+  accessory
+}
+
+enum Season {
+  spring
+  summer
+  autumn
+  winter
+  all_season
+}
+
+model ClothingItem {
+  // UUIDs instead of 1, 2, 3...: IDs don't reveal how many items exist
+  // and can be generated anywhere without asking the database first.
+  id        String   @id @default(uuid())
+  name      String
+  category  Category
+  color     String
+  season    Season? // "?" = nullable column: season is optional
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // Prisma sets this on every update
+
+  // Speeds up the list endpoint, which sorts newest first.
+  @@index([createdAt])
 }

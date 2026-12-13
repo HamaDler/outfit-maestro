@@ -1,3 +1,4 @@
+import { StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
@@ -8,6 +9,10 @@ async function bootstrap() {
 
   // Every route lives under /api, e.g. /api/health/live.
   app.setGlobalPrefix('api');
+
+  // Validates every @Body/@Query/@Param that declares a `schema` (zod, via the
+  // Standard Schema spec). Invalid input gets a 400 before any controller runs.
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
 
   // Makes Ctrl+C / SIGTERM run onModuleDestroy hooks (e.g. Prisma disconnect).
   app.enableShutdownHooks();
