@@ -102,4 +102,16 @@ export class StorageService implements OnModuleInit {
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
+
+  /** Reads a whole object into memory. Fine for photos (a few MB). */
+  async getObject(key: string): Promise<Buffer> {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!res.Body) throw new Error(`Empty object: ${key}`);
+    return Buffer.from(await res.Body.transformToByteArray());
+  }
+
+  /** Writes an object the API produced itself (cutouts, try-on results). */
+  async putObject(key: string, body: Buffer | Uint8Array, contentType: string): Promise<void> {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
+  }
 }

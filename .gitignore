@@ -14,3 +14,5 @@ apps/api/src/generated/
 expo-env.d.ts
 apps/mobile/android/
 apps/mobile/ios/
+# Downloaded ML model weights (pnpm --filter @wardrobe/api model:download)
+apps/api/models/

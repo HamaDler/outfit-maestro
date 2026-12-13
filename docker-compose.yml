@@ -48,6 +48,27 @@ services:
       timeout: 5s
       retries: 10
 
+  # Redis holds the job queue (BullMQ): photos waiting for background removal
+  # and tagging, try-ons waiting for the image model. Jobs survive an API
+  # restart because they live here, not in the API's memory.
+  redis:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    # noeviction: when memory is full, refuse new writes instead of silently
+    # deleting keys (which would delete queued jobs). BullMQ requires it.
+    # appendonly: write every change to disk, so queued jobs survive a restart.
+    command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pgdata:
   storagedata:
+  redisdata:

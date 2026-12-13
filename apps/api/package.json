@@ -8,12 +8,16 @@
     "start": "node dist/main",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:studio": "prisma studio"
+    "prisma:studio": "prisma studio",
+    "model:download": "node scripts/download-model.mjs fp32"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/google": "^4.0.139",
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@better-auth/expo": "1.7.30",
+    "@nestjs/bullmq": "^12.0.2",
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",
@@ -22,9 +26,14 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@wardrobe/shared": "workspace:*",
+    "ai": "^7.1.5",
     "better-auth": "1.7.30",
+    "bullmq": "^6.7.14",
+    "ioredis": "^6.1.1",
+    "onnxruntime-node": "^1.31.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { type Item, MAX_UPLOAD_BYTES, type UploadContentType, type UploadUrlResponse } from '@wardrobe/shared';
 import type { ItemModel } from '../generated/prisma/models';
+import type { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
+import { TAG_ITEM_QUEUE, type TagItemJob } from '../queue/queue.module';
 import { StorageService } from '../storage/storage.service';
 
 const EXTENSIONS: Record<UploadContentType, string> = {
@@ -20,6 +23,7 @@ export class ItemsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    @InjectQueue(TAG_ITEM_QUEUE) private readonly tagQueue: Queue<TagItemJob>,
   ) {}
 
   async findAll(userId: string): Promise<Item[]> {
@@ -58,10 +62,47 @@ export class ItemsService {
       throw new BadRequestException(`Photo is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
     }
 
-    // Status starts as PROCESSING (schema default). In Phase 2, this is where
-    // the tag-item job gets queued; it sets READY or FAILED when done.
+    // Status starts as PROCESSING (schema default). The tag-item job removes
+    // the background, tags the item, and sets READY (or FAILED).
     const item = await this.prisma.item.create({ data: { userId, originalKey: key } });
+    await this.enqueueTagging(item.id);
     return this.toItem(item);
+  }
+
+  /** Runs background removal (if not done yet) and AI tagging again. */
+  async retag(userId: string, id: string): Promise<Item> {
+    const item = await this.findOwned(userId, id);
+    const updated = await this.prisma.item.update({ where: { id: item.id }, data: { status: 'PROCESSING' } });
+    await this.enqueueTagging(item.id);
+    return this.toItem(updated);
+  }
+
+  /**
+   * Adds a tag-item job. jobId makes it deduplicated: while a job for this
+   * item is still waiting or running, adding another one does nothing.
+   * Finished jobs are removed (the result lives in the database), which frees
+   * the id for a later retag.
+   */
+  private async enqueueTagging(itemId: string): Promise<void> {
+    await this.tagQueue.add(
+      'tag',
+      { itemId },
+      {
+        jobId: `tag-${itemId}`,
+        attempts: 3,
+        // Waits 5 s, then 10 s, before retrying: gives a flaky API time to recover.
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: true,
+        removeOnFail: true,
+      },
+    );
+  }
+
+  /** The item, if it exists and belongs to this user. Someone else's id is a 404, not a 403: don't reveal it exists. */
+  private async findOwned(userId: string, id: string): Promise<ItemModel> {
+    const item = await this.prisma.item.findFirst({ where: { id, userId } });
+    if (!item) throw new NotFoundException('Item not found');
+    return item;
   }
 
   /**

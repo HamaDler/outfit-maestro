@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+/** An optional secret: an empty line in .env (`KEY=`) counts as "not set". */
+const optionalSecret = z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional());
+
+/**
+ * Which model does which job, as "provider:model-id". Changing a model is an
+ * env change, not a code change. Only the providers listed here are wired up.
+ */
+const modelSpec = z.string().regex(/^(google|anthropic):[\w.-]+$/, 'Use "google:<model>" or "anthropic:<model>"');
+
 /**
  * Every env var the API needs, validated once at boot. @nestjs/config accepts
  * any Standard Schema (zod 4 is one) as `validationSchema`; if parsing fails,
@@ -31,6 +40,27 @@ export const envSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(3).default('wardrobe'),
+
+  // Job queue (BullMQ). The API both adds jobs and runs the workers.
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6379'),
+
+  // AI provider keys. Optional: without a key the features that need that
+  // provider answer 503 "not configured", and everything else keeps working.
+  GOOGLE_GENERATIVE_AI_API_KEY: optionalSecret,
+  ANTHROPIC_API_KEY: optionalSecret,
+
+  AI_TAGGING_MODEL: modelSpec.default('google:gemini-3.8-flash'),
+  AI_OUTFIT_MODEL: modelSpec.default('anthropic:claude-haiku-5-5'),
+  // Used only when the user asks to "try again, better".
+  AI_OUTFIT_STRONG_MODEL: modelSpec.default('anthropic:claude-sonnet-5-5'),
+  AI_PROFILE_MODEL: modelSpec.default('anthropic:claude-haiku-5-5'),
+  AI_TRYON_MODEL: modelSpec.default('google:gemini-nano-banana-3'),
+
+  // Background removal runs locally (BiRefNet_lite, MIT). Path is relative to apps/api.
+  BG_REMOVAL_MODEL_PATH: z.string().default('models/birefnet_lite_fp32.onnx'),
+
+  // Try-ons cost real money per image; this caps them per user per day.
+  TRYON_DAILY_LIMIT: z.coerce.number().int().min(0).default(5),
 });
 
 export type Env = z.infer<typeof envSchema>;

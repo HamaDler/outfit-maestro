@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import {
   type CreateItemInput,
   createItemSchema,
@@ -46,5 +46,13 @@ export class ItemsController {
   @Post()
   create(@CurrentUser() user: AuthUser, @Body({ schema: createItemSchema }) body: CreateItemInput): Promise<Item> {
     return this.items.create(user.id, body.key);
+  }
+
+  // POST /api/items/:id/retag -> runs background removal + tagging again
+  // (retry after FAILED, or tag items added before an AI key was set).
+  @Post(':id/retag')
+  @HttpCode(HttpStatus.OK)
+  retag(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<Item> {
+    return this.items.retag(user.id, id);
   }
 }

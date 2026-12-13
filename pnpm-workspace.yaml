@@ -4,8 +4,13 @@ packages:
 
 # pnpm blocks dependency install scripts unless listed here (supply-chain safety).
 # Prisma's scripts download the schema engine used by `prisma migrate`.
+# onnxruntime-node's script only downloads optional CUDA (GPU) files; the CPU
+# runtime ships in the package. msgpackr-extract is an optional speed-up for
+# BullMQ that falls back to plain JS.
 allowBuilds:
   '@prisma/engines': true
+  msgpackr-extract: false
+  onnxruntime-node: false
   prisma: true
 
 # Force a single React across the repo. Expo's internal packages auto-install

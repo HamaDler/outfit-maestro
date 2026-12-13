@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AiModule } from './ai/ai.module';
 import { AuthModule } from './auth/auth.module';
 import { envSchema } from './config/env';
 import { HealthModule } from './health/health.module';
+import { ImagesModule } from './images/images.module';
 import { ItemsModule } from './items/items.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { QueueModule } from './queue/queue.module';
 import { StorageModule } from './storage/storage.module';
 
 @Module({
@@ -14,6 +17,9 @@ import { StorageModule } from './storage/storage.module';
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     PrismaModule,
     StorageModule,
+    QueueModule,
+    AiModule,
+    ImagesModule,
     // Registers the global AuthGuard: every route needs a session unless @Public().
     AuthModule,
     HealthModule,
