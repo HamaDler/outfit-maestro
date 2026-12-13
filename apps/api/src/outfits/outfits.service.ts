@@ -21,6 +21,7 @@ import {
   type UpdateOutfitInput,
   type WeatherSummary,
 } from '@wardrobe/shared';
+import { NoObjectGeneratedError } from 'ai';
 import { AiService } from '../ai/ai.service';
 import { Prisma } from '../generated/prisma/client';
 import type { ItemModel } from '../generated/prisma/models';
@@ -134,7 +135,16 @@ export class OutfitsService {
     let valid: ValidOutfit[] = [];
     let prompt = context;
     for (let attempt = 1; attempt <= 2 && valid.length === 0; attempt++) {
-      const call = await this.ai.pickOutfits(prompt, input.better);
+      let call;
+      try {
+        call = await this.ai.pickOutfits(prompt, input.better);
+      } catch (error) {
+        // The answer didn't match the JSON schema: treat it like a bad answer.
+        if (!NoObjectGeneratedError.isInstance(error)) throw error;
+        this.logger.warn(`Outfit answer was not valid JSON (attempt ${attempt})`);
+        prompt = `${context}\n\nYour previous answer did not match the required JSON format. Answer again.`;
+        continue;
+      }
       modelId = call.modelId;
       totalCost = totalCost === null || call.costUsd === null ? null : totalCost + call.costUsd;
       const checked = checkOutfits(call.result, known, anchors.map((a) => a.id), maxMissing);

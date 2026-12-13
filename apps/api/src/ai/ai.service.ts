@@ -96,7 +96,7 @@ export class AiService {
         {
           role: 'user',
           content: [
-            { type: 'image', image, mediaType: 'image/jpeg' },
+            { type: 'file', data: image, mediaType: 'image/jpeg' },
             { type: 'text', text: 'Tag this item.' },
           ],
         },
@@ -153,8 +153,8 @@ export class AiService {
           role: 'user',
           content: [
             { type: 'text', text: tryOnPrompt(items.map((i) => i.description)) },
-            { type: 'image', image: bodyPhoto, mediaType: 'image/jpeg' },
-            ...items.map((i) => ({ type: 'image' as const, image: i.image, mediaType: 'image/jpeg' })),
+            { type: 'file', data: bodyPhoto, mediaType: 'image/jpeg' },
+            ...items.map((i) => ({ type: 'file' as const, data: i.image, mediaType: 'image/jpeg' })),
           ],
         },
       ],
