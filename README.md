@@ -1,13 +1,34 @@
 # Wardrobe
 
-pnpm monorepo: NestJS API + Expo app + shared types, with Postgres and S3-compatible
-storage (RustFS) in Docker. Sign-in is email + password via Better Auth.
+A wardrobe app: photograph your clothes, and get outfit suggestions for the day's weather,
+an occasion, or around items you pick, then see them on you with a virtual try-on.
+
+pnpm monorepo: NestJS API + Expo app + shared types, with Postgres, S3-compatible storage
+(RustFS) and Redis in Docker. Sign-in is email + password via Better Auth.
 
 ```
-apps/api         NestJS API (Prisma 7, Better Auth, AWS S3 SDK, @nestjs/terminus)
+apps/api         NestJS API (Prisma 7, Better Auth, BullMQ, Vercel AI SDK, ONNX Runtime, sharp)
 apps/mobile      Expo app (Expo Router, TanStack Query)
-packages/shared  Types shared by both apps, built to dist/
+packages/shared  Types and request schemas shared by both apps, built to dist/
 ```
+
+## How it works
+
+- **Adding clothes.** The phone uploads a photo straight to storage, then registers it. A
+  background job (`tag-item`, on Redis via BullMQ) removes the background with a local model
+  (BiRefNet_lite on ONNX Runtime, CPU, about 5 s per photo, no external service), then an AI model
+  tags it: category, colors, style, formality, warmth, seasons. You can correct any tag; edited
+  items are never overwritten by later tagging.
+- **Outfit suggestions** run inline (no queue). Everything that can be a database filter is
+  applied before the model sees anything: weather (Open-Meteo forecast for your location or
+  city) or season, colors you avoid, items you never want suggested, your formality range, and
+  items worn in the last 3 days. The model gets a compact list of the remaining items plus your
+  condensed style profile, and its answer is checked (real ids, complete outfit, missing-piece
+  limit) and retried once if it fails.
+- **Building around items.** Long-press items in the catalog, then save them as they are (no
+  AI), complete them from your wardrobe, or allow a few items to buy.
+- **Try-on** is a background job (`try-on`): your default body photo plus the outfit's core
+  items go to an image model. Results are cached per outfit and photo, and limited per day.
 
 ## Prerequisites
 
@@ -26,10 +47,11 @@ cp apps/api/.env.example apps/api/.env            # API config: must match .env;
                                                   # and your LAN IP in S3_PUBLIC_ENDPOINT
 cp apps/mobile/.env.example apps/mobile/.env      # set your computer's LAN IP
 
-pnpm db:up                                 # start Postgres and storage in Docker
+pnpm db:up                                 # start Postgres, storage and Redis in Docker
 pnpm build:shared                          # build packages/shared to dist/
 pnpm --filter @wardrobe/api prisma:migrate  # apply migrations: create the tables
 pnpm --filter @wardrobe/api prisma:generate # generate the Prisma client into src/generated
+pnpm --filter @wardrobe/api model:download  # background removal model (~220 MB, checksum-verified)
 
 pnpm dev:api      # terminal 1: http://<LAN-IP>:3000/api
 pnpm dev:mobile   # terminal 2: scan the QR code with Expo Go
@@ -45,6 +67,37 @@ Find your LAN IP with `ipconfig` on Windows (IPv4 Address of your Wi-Fi adapter)
 Other scripts: `pnpm db:down` stops the containers and keeps the data volumes
 (`docker compose down -v` would also delete the data). `pnpm --filter @wardrobe/api prisma:studio`
 opens a browser UI to view and edit the database.
+
+## AI models and keys
+
+The app runs without any keys: photos still get their background removed (that model is
+local), you can tag items by hand, and hand-picked outfits work. To turn on the rest, put the
+keys in `apps/api/.env` and restart the API:
+
+| Env var | Get it from | Used for |
+| --- | --- | --- |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Google AI Studio, https://aistudio.google.com/apikey | Tagging photos, try-on images |
+| `ANTHROPIC_API_KEY` | Claude Console, https://platform.claude.com | Outfit suggestions, condensing your style profile |
+
+Which model does which job is configuration (`AI_*_MODEL`, as `provider:model-id`), so you can
+move any job to the other provider with one line. Defaults and list prices (December 2026):
+
+| Job | Default model | Price | Typical cost (estimate) |
+| --- | --- | --- | --- |
+| Tagging a photo | `google:gemini-3.8-flash` | $0.75 in / $3.75 out per 1M tokens (Google announced a rise for 2027-01-01) | ~$0.001 per item |
+| Outfit suggestions | `anthropic:claude-haiku-5-5` | $0.10 / $0.50 per 1M tokens | ~$0.0003 per request |
+| "Try again, better" | `anthropic:claude-sonnet-5-5` | $2 / $10 per 1M tokens | ~$0.005 per request |
+| Style profile summary | `anthropic:claude-haiku-5-5` | as above | once per profile edit |
+| Try-on image | `google:gemini-nano-banana-3` | $1.50 per 1M input tokens + $0.0336 per image | ~$0.04 per try-on |
+
+Every call logs its tokens and cost (`[AiService] outfit claude-haiku-5-5: 1500 in / 150 out
+tokens, cost $0.000225`), and outfit requests and try-ons store their cost in the database.
+Prices live in `apps/api/src/ai/pricing.ts`; update them there when they change.
+`TRYON_DAILY_LIMIT` (default 5) caps try-ons per user per UTC day.
+
+**Weather** comes from Open-Meteo: free, no key, 16-day forecast. Its free tier is for
+non-commercial use; a public launch needs its paid plan or another provider (only
+`apps/api/src/weather/weather.service.ts` would change).
 
 ## Changing the database schema
 
@@ -69,12 +122,17 @@ pnpm exec prisma migrate deploy
 ```
 
 The enums in `schema.prisma` are mirrored in `packages/shared/src/item.ts` (`CATEGORIES`,
-`SEASONS`, `ITEM_STATUSES`). If they drift apart, the API stops compiling.
+`SEASONS`, `ITEM_STATUSES`) and `outfit.ts` (`SLOTS`, `REQUEST_MODES`, `FILL_MODES`). If they
+drift apart, the API stops compiling.
 
 ## API endpoints
 
 Every endpoint needs a session (401 without one) except `/api/auth/*` and `/api/health/*`.
-The app sends the session as a `Cookie` header.
+The app sends the session as a `Cookie` header. Request bodies are validated with the zod
+schemas in `packages/shared` (400 with the messages if invalid). Another user's id is always
+a 404.
+
+**Auth** (Better Auth)
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
@@ -82,17 +140,51 @@ The app sends the session as a `Cookie` header.
 | `POST /api/auth/sign-in/email` | `{ email, password }` | 200, user + session cookie. 401 if wrong |
 | `POST /api/auth/sign-out` | `{}` | 200, deletes the session |
 | `GET /api/auth/get-session` | | 200, the session or `null` |
+
+**Items**
+
+| Endpoint | Body | Response |
+| --- | --- | --- |
 | `POST /api/items/upload-url` | `{ contentType: "image/jpeg" \| "image/png" \| "image/webp" }` | 200, `{ key, uploadUrl, expiresAt }` |
 | `PUT <uploadUrl>` (storage, not the API) | photo bytes, same `Content-Type` | 200. 403 if the type differs or the URL expired (5 min) |
-| `POST /api/items` | `{ key }` | 201, the item (`status: "PROCESSING"` until tagging exists). 403 for another user's key, 400 if nothing was uploaded or it's over 10 MB |
-| `GET /api/items` | | 200, your items newest first, each with a signed `imageUrl` valid for 1 hour |
+| `POST /api/items` | `{ key }` | 201, the item with `status: "PROCESSING"`; the tag-item job sets `READY` or `FAILED`. 403 for another user's key, 400 if nothing was uploaded or it's over 10 MB |
+| `GET /api/items?category=&color=&season=` | | 200, your items newest first, each with a signed `imageUrl` (1 hour) |
+| `GET /api/items/:id` | | 200, the item |
+| `PATCH /api/items/:id` | any of `category, subcategory, colors, pattern, material, style, formality, seasons, warmth` | 200, the item, now `userEdited` |
+| `POST /api/items/:id/retag` | | 200, runs background removal (if missing) and tagging again |
+| `DELETE /api/items/:id` | | 204, also removes it from outfits and deletes its photos |
+
+**Outfits**
+
+| Endpoint | Body | Response |
+| --- | --- | --- |
+| `POST /api/outfits/generate` | `{ mode: "TODAY" \| "PROMPT" \| "ANCHORED", prompt?, note?, targetDate?, location?, maxMissing (0-3), anchorIds?, fill?, count (1-3), better?, includeRecentlyWorn? }` | 200, `{ requestId, outfits, weather, usedModel }`. 422 if the wardrobe can't make a full outfit, 503 without a key, 502 if the model's answers were unusable twice |
+| `POST /api/outfits` | `{ itemIds }` | 201, a hand-picked outfit, saved, no AI |
+| `GET /api/outfits?saved=true` | | 200, newest 50 |
+| `GET /api/outfits/:id` | | 200, with items, missing pieces and the latest try-on |
+| `PATCH /api/outfits/:id` | `{ saved?, worn?: true }` | 200. `worn` sets the outfit's `wornOn` and each item's `lastWornAt` |
+| `POST /api/outfits/:id/swap` | `{ itemId, replacementId }` | 200. The replacement must fill the same slot |
+
+**Profile, body photos, try-on**
+
+| Endpoint | Body | Response |
+| --- | --- | --- |
+| `GET /api/me` / `PATCH /api/me` | `{ city }` (or `null`) | 200. The city is checked against Open-Meteo's geocoding (400 if unknown) |
+| `GET /api/style-profile` / `PUT` | `{ rawText, avoidColors, favColors, fit, minFormality, maxFormality, neverItemIds }` | 200. `summary` is filled when `rawText` changed and a key is set |
+| `POST /api/body-photos/upload-url` | `{ contentType }` | 200, same as items |
+| `POST /api/body-photos` | `{ key, isDefault? }` | 201. The first photo becomes the default |
+| `GET /api/body-photos` | | 200, signed URLs valid for 10 minutes |
+| `PATCH /api/body-photos/:id` | `{ isDefault: true }` | 200 |
+| `DELETE /api/body-photos/:id` | | 204, also deletes its try-ons |
+| `POST /api/outfits/:id/try-on` | `{ bodyPhotoId? }` (default photo if omitted) | 202, the try-on (`QUEUED`), or the cached one. 429 over the daily limit, 503 without a key |
+| `GET /api/try-ons/:id` | | 200; poll until `DONE` (with `imageUrl`) or `FAILED` |
 
 ## Health endpoints
 
 | Endpoint | Checks | Healthy | Unhealthy |
 | --- | --- | --- | --- |
 | `GET /api/health/live` | Process only | 200 | API process is down |
-| `GET /api/health/ready` | Database `SELECT 1` | 200 | 503, `details.database.status = "down"` |
+| `GET /api/health/ready` | Database `SELECT 1`, Redis round trip | 200 | 503, the failing check is `"down"` in `details` |
 
 ## Troubleshooting
 
@@ -129,6 +221,22 @@ The app sends the session as a `Cookie` header.
    `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` in the root `.env`. A mismatch shows up as
    403 `SignatureDoesNotMatch` on upload.
 
+### Items stay untagged, or suggestions fail
+
+- **Items show "untagged" but have their background removed:** no `GOOGLE_GENERATIVE_AI_API_KEY`
+  yet. Add it, restart the API, then use "Re-run tagging" on each item.
+- **Backgrounds aren't removed:** the model file is missing. The API logs `Background removal
+  model not downloaded`; run `pnpm --filter @wardrobe/api model:download`.
+- **Items stay "Processing" forever:** Redis isn't running, so no job runs. Check
+  `/api/health/ready`, then `pnpm db:up`.
+- **"AI is not configured for outfit: set ANTHROPIC_API_KEY"** (503): add the key named in the
+  message to `apps/api/.env` and restart the API.
+- **"Not enough matching items for a full outfit"** (422): after the filters (weather, avoided
+  colors, never-suggest, formality, worn in the last 3 days) there is no complete outfit (top +
+  bottom + shoes, or dress + shoes). Add items, allow pieces to buy, or loosen the profile.
+- **Try-on says "Daily try-on limit reached"** (429): raise `TRYON_DAILY_LIMIT`, or wait for the
+  next UTC day. Asking for the same outfit and photo again is free (cached).
+
 ### Sign-in fails
 
 - **`Invalid origin`:** Better Auth only accepts requests from trusted origins. In development
@@ -136,7 +244,10 @@ The app sends the session as a `Cookie` header.
 - **Signed in, but every request returns 401:** the stored session is gone on the server (for
   example after a database reset). The app signs you out automatically; sign in again.
 
-### DB not ready (`/ready` returns 503)
+### Not ready (`/ready` returns 503)
+
+If `details.redis.status` is `"down"`: Redis isn't running or `REDIS_URL` is wrong. `pnpm db:up`
+starts it. For the database:
 
 1. **Container running?** `docker compose ps` should list `postgres` as `running (healthy)`.
    If not, run `pnpm db:up` and check the logs with `docker compose logs postgres`.
