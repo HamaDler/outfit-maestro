@@ -239,7 +239,7 @@ a 404.
   model not downloaded`; run `pnpm --filter @wardrobe/api model:download`.
 - **Items stay "Processing" forever:** Redis isn't running, so no job runs. Check
   `/api/health/ready`, then `pnpm db:up`.
-- **"AI is not configured for outfit: set ANTHROPIC_API_KEY"** (503): add the key named in the
+- **"AI is not configured for outfit: set DEEPSEEK_API_KEY"** (503): add the key named in the
   message to `apps/api/.env` and restart the API.
 - **"Not enough matching items for a full outfit"** (422): after the filters (weather, avoided
   colors, never-suggest, formality, worn in the last 3 days) there is no complete outfit (top +
