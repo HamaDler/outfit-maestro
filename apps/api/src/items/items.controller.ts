@@ -1,8 +1,12 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   type CreateItemInput,
   createItemSchema,
   type Item,
+  type ListItemsQuery,
+  listItemsQuerySchema,
+  type UpdateItemInput,
+  updateItemSchema,
   type UploadUrlRequest,
   uploadUrlRequestSchema,
   type UploadUrlResponse,
@@ -25,10 +29,36 @@ import { ItemsService } from './items.service';
 export class ItemsController {
   constructor(private readonly items: ItemsService) {}
 
-  // GET /api/items
+  // GET /api/items?category=TOP&color=navy&season=WINTER (all optional)
   @Get()
-  findAll(@CurrentUser() user: AuthUser): Promise<Item[]> {
-    return this.items.findAll(user.id);
+  findAll(
+    @CurrentUser() user: AuthUser,
+    @Query({ schema: listItemsQuerySchema }) query: ListItemsQuery,
+  ): Promise<Item[]> {
+    return this.items.findAll(user.id, query);
+  }
+
+  // GET /api/items/:id
+  @Get(':id')
+  findOne(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<Item> {
+    return this.items.findOne(user.id, id);
+  }
+
+  // PATCH /api/items/:id -> the user corrects tags; sets userEdited
+  @Patch(':id')
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body({ schema: updateItemSchema }) body: UpdateItemInput,
+  ): Promise<Item> {
+    return this.items.update(user.id, id, body);
+  }
+
+  // DELETE /api/items/:id -> 204 No Content (nothing left to return)
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<void> {
+    return this.items.remove(user.id, id);
   }
 
   // POST /api/items/upload-url. POST because each call mints a new URL, but

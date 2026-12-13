@@ -58,3 +58,33 @@ export interface Item {
   lastWornAt: string | null;
   createdAt: string;
 }
+
+/** GET /api/items filters (query string). All optional and combinable. */
+export const listItemsQuerySchema = z.object({
+  category: z.enum(CATEGORIES).optional(),
+  color: z.string().trim().toLowerCase().min(1).max(30).optional(),
+  season: z.enum(SEASONS).optional(),
+});
+export type ListItemsQuery = z.infer<typeof listItemsQuerySchema>;
+
+const optionalText = (max: number) => z.string().trim().toLowerCase().min(1).max(max).nullable();
+
+/**
+ * PATCH /api/items/:id: the user corrects tags. Every field is optional, and
+ * whatever is sent replaces the stored value. Saving marks the item
+ * userEdited, so later AI tagging never overwrites it.
+ */
+export const updateItemSchema = z
+  .object({
+    category: z.enum(CATEGORIES).nullable(),
+    subcategory: optionalText(60),
+    colors: z.array(z.string().trim().toLowerCase().min(1).max(30)).max(3),
+    pattern: optionalText(30),
+    material: optionalText(30),
+    style: z.array(z.string().trim().toLowerCase().min(1).max(30)).max(6),
+    formality: z.number().int().min(1).max(5).nullable(),
+    seasons: z.array(z.enum(SEASONS)).max(4),
+    warmth: z.number().int().min(1).max(5).nullable(),
+  })
+  .partial();
+export type UpdateItemInput = z.infer<typeof updateItemSchema>;

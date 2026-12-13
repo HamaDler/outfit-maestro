@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { InjectQueue } from '@nestjs/bullmq';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { type Item, MAX_UPLOAD_BYTES, type UploadContentType, type UploadUrlResponse } from '@wardrobe/shared';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  type Item,
+  type ListItemsQuery,
+  MAX_UPLOAD_BYTES,
+  type UpdateItemInput,
+  type UploadContentType,
+  type UploadUrlResponse,
+} from '@wardrobe/shared';
 import type { ItemModel } from '../generated/prisma/models';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,19 +27,71 @@ const itemKeyPrefix = (userId: string) => `users/${userId}/items/`;
 
 @Injectable()
 export class ItemsService {
+  private readonly logger = new Logger(ItemsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     @InjectQueue(TAG_ITEM_QUEUE) private readonly tagQueue: Queue<TagItemJob>,
   ) {}
 
-  async findAll(userId: string): Promise<Item[]> {
+  async findAll(userId: string, filters: ListItemsQuery = {}): Promise<Item[]> {
     const items = await this.prisma.item.findMany({
-      where: { userId },
+      where: {
+        userId,
+        category: filters.category,
+        // `has` = "the array column contains this value" (Postgres @> under the hood).
+        colors: filters.color ? { has: filters.color } : undefined,
+        seasons: filters.season ? { has: filters.season } : undefined,
+      },
       orderBy: { createdAt: 'desc' },
     });
     // Signing is local crypto (no network call), so signing 100 URLs is cheap.
     return Promise.all(items.map((item) => this.toItem(item)));
+  }
+
+  async findOne(userId: string, id: string): Promise<Item> {
+    return this.toItem(await this.findOwned(userId, id));
+  }
+
+  /** The user corrects tags. Their values win over the model from now on. */
+  async update(userId: string, id: string, input: UpdateItemInput): Promise<Item> {
+    await this.findOwned(userId, id);
+    const item = await this.prisma.item.update({
+      where: { id },
+      data: { ...input, userEdited: true },
+    });
+    return this.toItem(item);
+  }
+
+  /** Deletes the item, its photos, and every reference to it. */
+  async remove(userId: string, id: string): Promise<void> {
+    const item = await this.findOwned(userId, id);
+
+    // A transaction: both writes happen, or neither does. Deleting the row
+    // also removes it from outfits (onDelete: Cascade on OutfitItem).
+    // neverItemIds is a plain array, not a foreign key, so it's cleaned here.
+    const profile = await this.prisma.styleProfile.findUnique({ where: { userId } });
+    await this.prisma.$transaction([
+      this.prisma.item.delete({ where: { id } }),
+      ...(profile?.neverItemIds.includes(id)
+        ? [
+            this.prisma.styleProfile.update({
+              where: { userId },
+              data: { neverItemIds: profile.neverItemIds.filter((itemId) => itemId !== id) },
+            }),
+          ]
+        : []),
+    ]);
+
+    // Photos last: if storage is briefly down, the item is still gone for the
+    // user and only an orphaned file is left behind (logged), not a broken item.
+    for (const key of [item.originalKey, item.cutoutKey]) {
+      if (!key) continue;
+      await this.storage.delete(key).catch((error: unknown) => {
+        this.logger.warn(`Could not delete ${key}: ${String(error)}`);
+      });
+    }
   }
 
   async createUploadUrl(userId: string, contentType: UploadContentType): Promise<UploadUrlResponse> {
