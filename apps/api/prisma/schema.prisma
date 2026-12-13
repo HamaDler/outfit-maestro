@@ -1,0 +1,14 @@
+// No models yet. The URL is configured in prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  // The new Rust-free generator: emits plain TypeScript into your source tree,
+  // which Nest then compiles along with the rest of the app.
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  // Nest's default build (no "type": "module") compiles to CommonJS, so the
+  // generated client must be CommonJS too (it uses __dirname, not import.meta.url).
+  moduleFormat = "cjs"
+}

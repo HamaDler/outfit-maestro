@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm blocks dependency install scripts unless listed here (supply-chain safety).
+# Prisma's scripts download the schema engine used by `prisma migrate`.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+
+# Force a single React across the repo. Expo's internal packages auto-install
+# react-dom as a peer, which otherwise drags in a newer React; two Reacts in one
+# app crash at runtime. Keep these equal to what `expo install react` picks
+# (bump them when you upgrade the Expo SDK).
+overrides:
+  react: 19.3.0
+  react-dom: 19.3.0

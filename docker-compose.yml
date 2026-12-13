@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    # Values come from the root .env file, which Compose reads automatically.
+    # ":?" makes Compose refuse to start with a clear error if a value is missing.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    ports:
+      # host:container. Host side defaults to 5433 so it doesn't clash with a
+      # Postgres installed natively on the machine (which usually owns 5432).
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Lets `docker compose ps` show "healthy" only once Postgres accepts connections.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

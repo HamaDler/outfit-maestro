@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Real env files hold secrets / machine-specific values; only .env.example is committed.
+.env
+.env*.local
+
+# Prisma's generated client is rebuilt by `prisma generate`.
+apps/api/src/generated/
+
+# Expo
+.expo/
+expo-env.d.ts
+apps/mobile/android/
+apps/mobile/ios/

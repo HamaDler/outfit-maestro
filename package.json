@@ -1,0 +1,12 @@
+{
+  "name": "wardrobe",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "build:shared": "pnpm --filter @wardrobe/shared build",
+    "dev:api": "pnpm build:shared && pnpm --filter @wardrobe/api dev",
+    "dev:mobile": "pnpm build:shared && pnpm --filter @wardrobe/mobile dev",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down"
+  }
+}
