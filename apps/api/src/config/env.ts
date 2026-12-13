@@ -7,7 +7,7 @@ const optionalSecret = z.preprocess((value) => (value === '' ? undefined : value
  * Which model does which job, as "provider:model-id". Changing a model is an
  * env change, not a code change. Only the providers listed here are wired up.
  */
-const modelSpec = z.string().regex(/^(google|anthropic):[\w.-]+$/, 'Use "google:<model>" or "anthropic:<model>"');
+const modelSpec = z.string().regex(/^(google|anthropic|deepseek):[\w.-]+$/, 'Use "google:<model>", "anthropic:<model>" or "deepseek:<model>"');
 
 /**
  * Every env var the API needs, validated once at boot. @nestjs/config accepts
@@ -48,12 +48,13 @@ export const envSchema = z.object({
   // provider answer 503 "not configured", and everything else keeps working.
   GOOGLE_GENERATIVE_AI_API_KEY: optionalSecret,
   ANTHROPIC_API_KEY: optionalSecret,
+  DEEPSEEK_API_KEY: optionalSecret,
 
   AI_TAGGING_MODEL: modelSpec.default('google:gemini-3.8-flash'),
-  AI_OUTFIT_MODEL: modelSpec.default('anthropic:claude-haiku-5-5'),
+  AI_OUTFIT_MODEL: modelSpec.default('deepseek:deepseek-flash'),
   // Used only when the user asks to "try again, better".
-  AI_OUTFIT_STRONG_MODEL: modelSpec.default('anthropic:claude-sonnet-5-5'),
-  AI_PROFILE_MODEL: modelSpec.default('anthropic:claude-haiku-5-5'),
+  AI_OUTFIT_STRONG_MODEL: modelSpec.default('deepseek:deepseek-v4-pro'),
+  AI_PROFILE_MODEL: modelSpec.default('deepseek:deepseek-flash'),
   AI_TRYON_MODEL: modelSpec.default('google:gemini-nano-banana-3'),
 
   // Background removal runs locally (BiRefNet_lite, MIT). Path is relative to apps/api.

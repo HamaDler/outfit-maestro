@@ -1,4 +1,5 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
+import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -11,7 +12,7 @@ import { type OutfitResult, outfitResultSchema, styleSummarySchema } from './sch
 
 /** The jobs the app gives to a model. Each maps to an AI_*_MODEL env var. */
 export type AiJob = 'tagging' | 'outfit' | 'outfitStrong' | 'profile' | 'tryOn';
-type Provider = 'google' | 'anthropic';
+type Provider = 'google' | 'anthropic' | 'deepseek';
 
 const MODEL_ENV = {
   tagging: 'AI_TAGGING_MODEL',
@@ -24,6 +25,7 @@ const MODEL_ENV = {
 const KEY_ENV = {
   google: 'GOOGLE_GENERATIVE_AI_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
 } as const satisfies Record<Provider, keyof Env>;
 
 /** Thrown when a job's provider has no API key. Nest turns it into a 503. */
@@ -46,6 +48,8 @@ export interface AiCallInfo {
 const CHEAP_REASONING = {
   google: { thinkingConfig: { thinkingLevel: 'low' } },
   anthropic: { effort: 'low', structuredOutputMode: 'outputFormat' },
+  // DeepSeek thinks by default; picking from a short list doesn't need it, and it's faster off.
+  deepseek: { thinking: { type: 'disabled' } },
 } as const;
 
 /**
@@ -66,6 +70,7 @@ export class AiService {
     this.keys = {
       google: config.get(KEY_ENV.google, { infer: true }),
       anthropic: config.get(KEY_ENV.anthropic, { infer: true }),
+      deepseek: config.get(KEY_ENV.deepseek, { infer: true }),
     };
     this.specs = {
       tagging: config.get(MODEL_ENV.tagging, { infer: true }),
@@ -134,7 +139,7 @@ export class AiService {
       output: Output.object({ schema: outfitResultSchema, name: 'outfits' }),
       // "Try again, better" also thinks harder; the default stays cheap.
       providerOptions: better
-        ? { anthropic: { structuredOutputMode: 'outputFormat' } }
+        ? { anthropic: { structuredOutputMode: 'outputFormat' }, deepseek: { reasoningEffort: 'high' } }
         : CHEAP_REASONING,
     });
     return { result: result.output, ...this.track(job, modelId, result.totalUsage) };
@@ -201,5 +206,6 @@ function buildRegistry(keys: Record<Provider, string | undefined>) {
   return createProviderRegistry({
     google: createGoogleGenerativeAI({ apiKey: keys.google }),
     anthropic: createAnthropic({ apiKey: keys.anthropic }),
+    deepseek: createDeepSeek({ apiKey: keys.deepseek }),
   });
 }
