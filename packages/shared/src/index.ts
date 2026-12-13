@@ -1,2 +1,2 @@
 export * from './health.js';
-export * from './clothing-item.js';
+export * from './item.js';

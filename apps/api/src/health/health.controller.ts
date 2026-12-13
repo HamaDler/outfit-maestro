@@ -1,6 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
 import type { HealthCheckResponse } from '@wardrobe/shared';
+import { Public } from '../auth/decorators';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -15,6 +16,8 @@ import { PrismaService } from '../prisma/prisma.service';
  *
  * Terminus responds 200 when every check is up and 503 (same body shape) when one is down.
  */
+// Public: monitoring tools (and the app's status screen) call these without signing in.
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(

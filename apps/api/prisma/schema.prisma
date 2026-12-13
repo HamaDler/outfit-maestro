@@ -13,36 +13,280 @@ generator client {
   moduleFormat = "cjs"
 }
 
-// Postgres enums: the database itself rejects any value not listed here.
-// Lowercase values so they match the strings the API and app send over JSON.
-// Keep in sync with CATEGORIES / SEASONS in packages/shared.
+// ---------------------------------------------------------------------------
+// Enums. Postgres rejects any value not listed. UPPERCASE as in the spec, and
+// mirrored in packages/shared so the API and app use the same strings.
+// ---------------------------------------------------------------------------
+
 enum Category {
-  top
-  bottom
-  outerwear
-  shoes
-  accessory
+  TOP
+  BOTTOM
+  DRESS
+  OUTERWEAR
+  SHOES
+  BAG
+  ACCESSORY
 }
 
 enum Season {
-  spring
-  summer
-  autumn
-  winter
-  all_season
+  SPRING
+  SUMMER
+  AUTUMN
+  WINTER
 }
 
-model ClothingItem {
-  // UUIDs instead of 1, 2, 3...: IDs don't reveal how many items exist
-  // and can be generated anywhere without asking the database first.
-  id        String   @id @default(uuid())
-  name      String
-  category  Category
-  color     String
-  season    Season? // "?" = nullable column: season is optional
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt // Prisma sets this on every update
+enum Slot {
+  TOP
+  BOTTOM
+  SHOES
+  OUTER
+  ACCESSORY
+  ONE_PIECE
+}
 
-  // Speeds up the list endpoint, which sorts newest first.
-  @@index([createdAt])
+// The spec has both `mode` (TODAY/PROMPT) and a later `source` with ANCHORED
+// added; they describe the same thing, so they are merged into one enum.
+enum RequestMode {
+  TODAY
+  PROMPT
+  ANCHORED
+}
+
+enum FillMode {
+  NONE
+  WARDROBE
+  ALLOW_MISSING
+}
+
+enum ItemStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Auth. Better Auth reads and writes User, Session, Account and Verification
+// itself; their fields follow its core schema (it validates them at startup).
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  // Better Auth requires a name on sign-up, so this is not optional as in the spec.
+  name          String
+  emailVerified Boolean  @default(false)
+  image         String?
+  city          String? // fallback when location is off
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  items         Item[]
+  outfits       Outfit[]
+  requests      OutfitRequest[]
+  photos        BodyPhoto[]
+  styleProfile  StyleProfile?
+}
+
+// One row per signed-in device. The app sends the session token with every
+// request; the API looks it up here to know who is calling.
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  // onDelete: Cascade = deleting a user deletes their rows here too, in the
+  // database itself (a foreign key rule), so no orphans are left behind.
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// One row per way of signing in. For email + password, providerId is
+// "credential" and `password` holds a hash (never the password itself).
+// Google/Apple sign-in would add more rows here, for the same user.
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+// Short-lived tokens (email verification, password reset).
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+// ---------------------------------------------------------------------------
+// Wardrobe. Relations the spec left out are added, with these delete rules:
+// deleting a user removes everything they own; deleting an item removes it
+// from outfits; deleting an outfit removes its items, missing pieces, try-ons.
+// ---------------------------------------------------------------------------
+
+model Item {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      ItemStatus @default(PROCESSING)
+  originalKey String // storage key of the raw photo
+  cutoutKey   String? // background removed
+  // Tags. Real columns (not JSON) because the backend filters on them before
+  // anything reaches the model. Filled by the tagging job in Phase 2.
+  category    Category?
+  subcategory String? // "oxford shirt", "chelsea boots"
+  colors      String[]
+  pattern     String?
+  material    String?
+  style       String[] // "casual", "smart", "sporty"
+  formality   Int? // 1 casual to 5 formal
+  seasons     Season[]
+  warmth      Int? // 1 light to 5 heavy
+  aiTags      Json? // raw model output, for debugging
+  userEdited  Boolean    @default(false)
+  lastWornAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  outfitItems OutfitItem[]
+
+  @@index([userId, category])
+}
+
+model OutfitRequest {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode       RequestMode
+  prompt     String?
+  note       String? // one-off "what I want today"
+  anchorIds  String[] // items the user picked (a log of the request, not a link)
+  fill       FillMode    @default(WARDROBE)
+  targetDate DateTime
+  maxMissing Int         @default(0)
+  weather    Json? // forecast snapshot used
+  usedModel  Boolean     @default(true) // false when saved without AI
+  model      String? // which model answered; null when usedModel is false
+  costUsd    Decimal? // tokens x price, for tracking
+  createdAt  DateTime    @default(now())
+
+  outfits    Outfit[]
+
+  @@index([userId, createdAt])
+}
+
+model Outfit {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String
+  request   OutfitRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  reason    String
+  saved     Boolean       @default(false)
+  wornOn    DateTime?
+  createdAt DateTime      @default(now())
+
+  items     OutfitItem[]
+  missing   MissingPiece[]
+  tryOns    TryOn[]
+
+  @@index([userId, saved])
+}
+
+// Join table between Outfit and Item. The composite id means an item can be
+// in an outfit at most once.
+model OutfitItem {
+  outfitId String
+  outfit   Outfit  @relation(fields: [outfitId], references: [id], onDelete: Cascade)
+  itemId   String
+  item     Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  slot     Slot
+  pinned   Boolean @default(false) // true for anchors
+
+  @@id([outfitId, itemId])
+  @@index([itemId])
+}
+
+model MissingPiece {
+  id          String   @id @default(cuid())
+  outfitId    String
+  outfit      Outfit   @relation(fields: [outfitId], references: [id], onDelete: Cascade)
+  slot        Slot
+  description String // "navy wool blazer"
+  category    Category
+  colors      String[]
+
+  @@index([outfitId])
+}
+
+model BodyPhoto {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String // private storage key
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tryOns    TryOn[]
+
+  @@index([userId])
+}
+
+model TryOn {
+  id          String    @id @default(cuid())
+  outfitId    String
+  outfit      Outfit    @relation(fields: [outfitId], references: [id], onDelete: Cascade)
+  bodyPhotoId String
+  bodyPhoto   BodyPhoto @relation(fields: [bodyPhotoId], references: [id], onDelete: Cascade)
+  status      JobStatus @default(QUEUED)
+  resultKey   String?
+  costUsd     Decimal?
+  createdAt   DateTime  @default(now())
+
+  @@unique([outfitId, bodyPhotoId]) // cache: one try-on per pair
+}
+
+model StyleProfile {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rawText      String // what the user wrote
+  summary      String? // condensed once on save, sent with requests
+  avoidColors  String[]
+  favColors    String[]
+  fit          String? // "loose", "regular", "slim"
+  minFormality Int?
+  maxFormality Int?
+  // Not a foreign key (Postgres can't enforce one on an array), so deleting
+  // an item must also remove its id from here, in code (Phase 2's DELETE).
+  neverItemIds String[]
+  updatedAt    DateTime @updatedAt
 }

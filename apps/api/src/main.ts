@@ -1,11 +1,28 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { toNodeHandler } from 'better-auth/node';
 import { AppModule } from './app.module';
+import type { Auth } from './auth/auth';
+import { AUTH } from './auth/auth.constants';
 import type { Env } from './config/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // bodyParser: false because Better Auth must read the raw request body
+  // itself. If Express parsed the JSON first, the body stream would already
+  // be consumed and Better Auth's sign-in would hang.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+
+  // Better Auth handles every /api/auth/* request (sign-up, sign-in, sign-out,
+  // get-session) on its own. It's registered directly on Express, before Nest's
+  // routes, guards and pipes, which never see these requests.
+  const auth = app.get<Auth>(AUTH);
+  app.getHttpAdapter().getInstance().all('/api/auth/{*path}', toNodeHandler(auth));
+
+  // Now turn JSON parsing back on, for every route registered after this
+  // point: all of Nest's controllers.
+  app.useBodyParser('json');
 
   // Every route lives under /api, e.g. /api/health/live.
   app.setGlobalPrefix('api');

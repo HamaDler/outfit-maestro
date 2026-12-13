@@ -3,7 +3,12 @@
     "name": "Wardrobe",
     "slug": "wardrobe",
     "scheme": "wardrobe",
-    "plugins": ["expo-router", "expo-status-bar"],
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-web-browser"
+    ],
     "experiments": {
       "typedRoutes": true
     }

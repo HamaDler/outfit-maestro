@@ -21,5 +21,33 @@ services:
       timeout: 3s
       retries: 10
 
+  # S3-compatible object storage for photos. Locally it stands in for AWS S3 /
+  # Cloudflare R2: the API talks to it with the normal AWS SDK, so switching to
+  # a hosted provider later is a config change. (RustFS rather than MinIO: MinIO
+  # stopped publishing community Docker images.)
+  storage:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?Set STORAGE_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      # 9000 is the S3 API (the phone uploads here directly, so it must be
+      # reachable on your LAN IP). 9001 is a web console for browsing buckets.
+      - "${STORAGE_PORT:-9000}:9000"
+      - "${STORAGE_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - storagedata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   pgdata:
+  storagedata:
