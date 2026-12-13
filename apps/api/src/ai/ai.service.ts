@@ -6,13 +6,16 @@ import { ConfigService } from '@nestjs/config';
 import { type ItemTags, itemTagsSchema } from '@wardrobe/shared';
 import { createProviderRegistry, generateText, type LanguageModelUsage, Output } from 'ai';
 import type { Env } from '../config/env';
+import { openRouterEditImage } from './openrouter-images';
 import { costUsd } from './pricing';
 import { OUTFIT_SYSTEM, STYLE_PROFILE_SYSTEM, TAGGING_SYSTEM, tryOnPrompt } from './prompts';
 import { type OutfitResult, outfitResultSchema, styleSummarySchema } from './schemas';
 
 /** The jobs the app gives to a model. Each maps to an AI_*_MODEL env var. */
 export type AiJob = 'tagging' | 'outfit' | 'outfitStrong' | 'profile' | 'tryOn';
-type Provider = 'google' | 'anthropic' | 'deepseek';
+type Provider = 'google' | 'anthropic' | 'deepseek' | 'openrouter';
+/** Providers reached through the AI SDK registry. OpenRouter is called directly (try-on only). */
+type SdkProvider = Exclude<Provider, 'openrouter'>;
 
 const MODEL_ENV = {
   tagging: 'AI_TAGGING_MODEL',
@@ -26,6 +29,7 @@ const KEY_ENV = {
   google: 'GOOGLE_GENERATIVE_AI_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
   deepseek: 'DEEPSEEK_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
 } as const satisfies Record<Provider, keyof Env>;
 
 /** Thrown when a job's provider has no API key. Nest turns it into a 503. */
@@ -71,6 +75,7 @@ export class AiService {
       google: config.get(KEY_ENV.google, { infer: true }),
       anthropic: config.get(KEY_ENV.anthropic, { infer: true }),
       deepseek: config.get(KEY_ENV.deepseek, { infer: true }),
+      openrouter: config.get(KEY_ENV.openrouter, { infer: true }),
     };
     this.specs = {
       tagging: config.get(MODEL_ENV.tagging, { infer: true }),
@@ -150,6 +155,27 @@ export class AiService {
     bodyPhoto: Buffer,
     items: { image: Buffer; description: string }[],
   ): Promise<{ image: Uint8Array; mediaType: string } & AiCallInfo> {
+    const prompt = tryOnPrompt(items.map((i) => i.description));
+    if (this.provider('tryOn') === 'openrouter') {
+      this.assertConfigured('tryOn');
+      const modelId = this.specs.tryOn.slice('openrouter:'.length);
+      const result = await openRouterEditImage({
+        apiKey: this.keys.openrouter!,
+        model: modelId,
+        prompt,
+        // Same order as the prompt: the person first, then the items.
+        images: [bodyPhoto, ...items.map((i) => i.image)].map((data) => ({ data, mediaType: 'image/jpeg' })),
+        aspectRatio: '3:4',
+        resolution: '1K',
+      });
+      // OpenRouter reports what it charged, so no price table is needed.
+      const cost = result.costUsd === null ? 'unknown' : `$${result.costUsd.toFixed(6)}`;
+      this.logger.log(
+        `tryOn ${modelId} via OpenRouter: ${result.inputTokens ?? '?'} in / ${result.outputTokens ?? '?'} out tokens, cost ${cost}`,
+      );
+      return { image: result.image, mediaType: result.mediaType, modelId, costUsd: result.costUsd };
+    }
+
     const { model, modelId } = this.resolve('tryOn');
     const result = await generateText({
       model,
@@ -157,7 +183,7 @@ export class AiService {
         {
           role: 'user',
           content: [
-            { type: 'text', text: tryOnPrompt(items.map((i) => i.description)) },
+            { type: 'text', text: prompt },
             { type: 'file', data: bodyPhoto, mediaType: 'image/jpeg' },
             ...items.map((i) => ({ type: 'file' as const, data: i.image, mediaType: 'image/jpeg' })),
           ],
@@ -185,7 +211,7 @@ export class AiService {
   private resolve(job: AiJob) {
     const provider = this.provider(job);
     if (!this.keys[provider]) throw new AiNotConfiguredException(job, KEY_ENV[provider]);
-    const spec = this.specs[job] as `${Provider}:${string}`;
+    const spec = this.specs[job] as `${SdkProvider}:${string}`;
     return { model: this.registry.languageModel(spec), modelId: spec.slice(provider.length + 1) };
   }
 

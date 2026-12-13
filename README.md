@@ -76,23 +76,33 @@ keys in `apps/api/.env` and restart the API:
 
 | Env var | Get it from | Used for |
 | --- | --- | --- |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | Google AI Studio, https://aistudio.google.com/apikey | Tagging photos, try-on images |
-| `ANTHROPIC_API_KEY` | Claude Console, https://platform.claude.com | Outfit suggestions, condensing your style profile |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Google AI Studio, https://aistudio.google.com/apikey (free tier is enough, no billing) | Tagging photos |
+| `DEEPSEEK_API_KEY` | DeepSeek, https://platform.deepseek.com/api_keys (prepaid) | Outfit suggestions, condensing your style profile |
+| `OPENROUTER_API_KEY` | OpenRouter, https://openrouter.ai/settings/keys (prepaid credits) | Try-on images |
+| `ANTHROPIC_API_KEY` | Optional. Claude Console, https://platform.claude.com | Only if you point a text job at `anthropic:...` |
 
 Which model does which job is configuration (`AI_*_MODEL`, as `provider:model-id`), so you can
-move any job to the other provider with one line. Defaults and list prices (December 2026):
+move a job to another provider with one line. Text jobs accept `google:`, `deepseek:` and
+`anthropic:`; try-on accepts `google:` (needs Google billing) and `openrouter:<vendor>/<model>`.
+Defaults and list prices (December 2026):
 
 | Job | Default model | Price | Typical cost (estimate) |
 | --- | --- | --- | --- |
-| Tagging a photo | `google:gemini-3.8-flash` | $0.75 in / $3.75 out per 1M tokens (Google announced a rise for 2027-01-01) | ~$0.001 per item |
-| Outfit suggestions | `anthropic:claude-haiku-5-5` | $0.10 / $0.50 per 1M tokens | ~$0.0003 per request |
-| "Try again, better" | `anthropic:claude-sonnet-5-5` | $2 / $10 per 1M tokens | ~$0.005 per request |
-| Style profile summary | `anthropic:claude-haiku-5-5` | as above | once per profile edit |
-| Try-on image | `google:gemini-nano-banana-3` | $1.50 per 1M input tokens + $0.0336 per image | ~$0.04 per try-on |
+| Tagging a photo | `google:gemini-3.8-flash` | Free tier (paid: $0.75 in / $3.75 out per 1M tokens) | free, ~$0.001 paid |
+| Outfit suggestions | `deepseek:deepseek-flash` (thinking off) | $0.30 in / $1.20 out per 1M tokens (half that off-peak) | ~$0.0006 per request |
+| "Try again, better" | `deepseek:deepseek-v4-pro` | $1.32 / $3.96 per 1M tokens (half off-peak) | ~$0.003 per request |
+| Style profile summary | `deepseek:deepseek-flash` | as above | once per profile edit |
+| Try-on image | `openrouter:google/gemini-nano-banana-3` | $1.50 per 1M input, $30 per 1M image output tokens, no OpenRouter markup | ~$0.04 per try-on |
 
-Every call logs its tokens and cost (`[AiService] outfit claude-haiku-5-5: 1500 in / 150 out
-tokens, cost $0.000225`), and outfit requests and try-ons store their cost in the database.
-Prices live in `apps/api/src/ai/pricing.ts`; update them there when they change.
+The Gemini free tier may use your prompts and photos to improve Google's products. DeepSeek is
+half price off-peak (outside 01:00-04:00 and 06:00-10:00 UTC on weekdays); the app logs the peak
+price, so its numbers are an upper bound. OpenRouter adds a fee when you buy credits (5.5% by
+card, 5% in crypto), not per call.
+
+Every call logs its tokens and cost (`[AiService] outfit deepseek-flash: 1500 in / 150 out
+tokens, cost $0.000630`), and outfit requests and try-ons store their cost in the database.
+Prices live in `apps/api/src/ai/pricing.ts`; update them there when they change. Try-on via
+OpenRouter records the exact amount OpenRouter charged.
 `TRYON_DAILY_LIMIT` (default 5) caps try-ons per user per UTC day.
 
 **Weather** comes from Open-Meteo: free, no key, 16-day forecast. Its free tier is for

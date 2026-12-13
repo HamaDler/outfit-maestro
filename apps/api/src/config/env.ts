@@ -8,6 +8,10 @@ const optionalSecret = z.preprocess((value) => (value === '' ? undefined : value
  * env change, not a code change. Only the providers listed here are wired up.
  */
 const modelSpec = z.string().regex(/^(google|anthropic|deepseek):[\w.-]+$/, 'Use "google:<model>", "anthropic:<model>" or "deepseek:<model>"');
+/** Try-on can also use OpenRouter (prepaid credits); its model ids contain a slash. */
+const tryOnModelSpec = z
+  .string()
+  .regex(/^(google|openrouter):[\w./-]+$/, 'Use "google:<model>" or "openrouter:<vendor>/<model>"');
 
 /**
  * Every env var the API needs, validated once at boot. @nestjs/config accepts
@@ -49,13 +53,14 @@ export const envSchema = z.object({
   GOOGLE_GENERATIVE_AI_API_KEY: optionalSecret,
   ANTHROPIC_API_KEY: optionalSecret,
   DEEPSEEK_API_KEY: optionalSecret,
+  OPENROUTER_API_KEY: optionalSecret,
 
   AI_TAGGING_MODEL: modelSpec.default('google:gemini-3.8-flash'),
   AI_OUTFIT_MODEL: modelSpec.default('deepseek:deepseek-flash'),
   // Used only when the user asks to "try again, better".
   AI_OUTFIT_STRONG_MODEL: modelSpec.default('deepseek:deepseek-v4-pro'),
   AI_PROFILE_MODEL: modelSpec.default('deepseek:deepseek-flash'),
-  AI_TRYON_MODEL: modelSpec.default('google:gemini-nano-banana-3'),
+  AI_TRYON_MODEL: tryOnModelSpec.default('openrouter:google/gemini-nano-banana-3'),
 
   // Background removal runs locally (BiRefNet_lite, MIT). Path is relative to apps/api.
   BG_REMOVAL_MODEL_PATH: z.string().default('models/birefnet_lite_fp32.onnx'),
