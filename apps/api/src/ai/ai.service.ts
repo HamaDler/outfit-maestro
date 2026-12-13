@@ -81,6 +81,11 @@ export class AiService {
     return Boolean(this.keys[this.provider(job)]);
   }
 
+  /** Throws the 503 that names the missing key, for checks before queueing work. */
+  assertConfigured(job: AiJob): void {
+    if (!this.isConfigured(job)) throw new AiNotConfiguredException(job, KEY_ENV[this.provider(job)]);
+  }
+
   /** Tags one clothing photo (a JPEG of the background-removed cutout). */
   async tagItem(image: Buffer): Promise<{ tags: ItemTags } & AiCallInfo> {
     const { model, modelId } = this.resolve('tagging');

@@ -11,6 +11,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { QueueModule } from './queue/queue.module';
 import { StorageModule } from './storage/storage.module';
 import { StyleProfileModule } from './style-profile/style-profile.module';
+import { TryOnModule } from './try-on/try-on.module';
 import { UsersModule } from './users/users.module';
 import { WeatherModule } from './weather/weather.module';
 
@@ -32,6 +33,7 @@ import { WeatherModule } from './weather/weather.module';
     UsersModule,
     StyleProfileModule,
     OutfitsModule,
+    TryOnModule,
   ],
 })
 export class AppModule {}

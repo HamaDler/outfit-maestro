@@ -22,6 +22,12 @@ export interface BodyPhoto {
   createdAt: string;
 }
 
+/** PATCH /api/body-photos/:id: make this the default photo for try-ons. */
+export const updateBodyPhotoSchema = z.object({
+  isDefault: z.literal(true),
+});
+export type UpdateBodyPhotoInput = z.infer<typeof updateBodyPhotoSchema>;
+
 /** POST /api/outfits/:id/try-on. Uses the default body photo when omitted. */
 export const createTryOnSchema = z.object({
   bodyPhotoId: z.string().min(1).optional(),
