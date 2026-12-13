@@ -44,8 +44,12 @@ export default function RootLayout() {
             screen that is allowed. This is UX only; the real protection is
             the API's AuthGuard, which a modified app can't bypass. */}
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="index" options={{ title: 'Wardrobe' }} />
-          <Stack.Screen name="add-item" options={{ title: 'Add item', presentation: 'modal' }} />
+          {/* The tab bar is one screen of this stack; detail screens push over it. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="add-item" options={{ title: 'Add items', presentation: 'modal' }} />
+          <Stack.Screen name="item/[id]" options={{ title: 'Item' }} />
+          <Stack.Screen name="outfit/[id]" options={{ title: 'Outfit' }} />
+          <Stack.Screen name="build" options={{ title: 'Build an outfit' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
