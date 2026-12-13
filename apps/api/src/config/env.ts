@@ -55,7 +55,8 @@ export const envSchema = z.object({
   DEEPSEEK_API_KEY: optionalSecret,
   OPENROUTER_API_KEY: optionalSecret,
 
-  AI_TAGGING_MODEL: modelSpec.default('google:gemini-3.8-flash'),
+  // deepseek-flash reads images too (DeepSeek's API; the SDK's table hasn't caught up).
+  AI_TAGGING_MODEL: modelSpec.default('deepseek:deepseek-flash'),
   AI_OUTFIT_MODEL: modelSpec.default('deepseek:deepseek-flash'),
   // Used only when the user asks to "try again, better".
   AI_OUTFIT_STRONG_MODEL: modelSpec.default('deepseek:deepseek-v4-pro'),

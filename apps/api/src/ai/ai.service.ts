@@ -58,8 +58,9 @@ const CHEAP_REASONING = {
 
 /**
  * The one place the app talks to AI models (the spec's AiModule). Everything
- * goes through the Vercel AI SDK, so the same code works with Gemini and
- * Claude; which model does which job is config (AI_*_MODEL in .env).
+ * goes through the Vercel AI SDK (except OpenRouter images), so the same code
+ * works with DeepSeek, Gemini or Claude; which model does which job is config
+ * (AI_*_MODEL in .env).
  *
  * API keys stay here on the server; the phone never sees them.
  */

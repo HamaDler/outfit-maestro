@@ -76,9 +76,9 @@ keys in `apps/api/.env` and restart the API:
 
 | Env var | Get it from | Used for |
 | --- | --- | --- |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | Google AI Studio, https://aistudio.google.com/apikey (free tier is enough, no billing) | Tagging photos |
-| `DEEPSEEK_API_KEY` | DeepSeek, https://platform.deepseek.com/api_keys (prepaid) | Outfit suggestions, condensing your style profile |
+| `DEEPSEEK_API_KEY` | DeepSeek, https://platform.deepseek.com/api_keys (prepaid) | Tagging photos, outfit suggestions, condensing your style profile |
 | `OPENROUTER_API_KEY` | OpenRouter, https://openrouter.ai/settings/keys (prepaid credits) | Try-on images |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Optional. Google AI Studio, https://aistudio.google.com/apikey | Only if you point a job at `google:...` |
 | `ANTHROPIC_API_KEY` | Optional. Claude Console, https://platform.claude.com | Only if you point a text job at `anthropic:...` |
 
 Which model does which job is configuration (`AI_*_MODEL`, as `provider:model-id`), so you can
@@ -88,14 +88,13 @@ Defaults and list prices (December 2026):
 
 | Job | Default model | Price | Typical cost (estimate) |
 | --- | --- | --- | --- |
-| Tagging a photo | `google:gemini-3.8-flash` | Free tier (paid: $0.75 in / $3.75 out per 1M tokens) | free, ~$0.001 paid |
+| Tagging a photo | `deepseek:deepseek-flash` (thinking off; it reads images) | $0.30 in / $1.20 out per 1M tokens (half that off-peak) | ~$0.0004 per photo |
 | Outfit suggestions | `deepseek:deepseek-flash` (thinking off) | $0.30 in / $1.20 out per 1M tokens (half that off-peak) | ~$0.0006 per request |
 | "Try again, better" | `deepseek:deepseek-v4-pro` | $1.32 / $3.96 per 1M tokens (half off-peak) | ~$0.003 per request |
 | Style profile summary | `deepseek:deepseek-flash` | as above | once per profile edit |
 | Try-on image | `openrouter:google/gemini-nano-banana-3` | $1.50 per 1M input, $30 per 1M image output tokens, no OpenRouter markup | ~$0.04 per try-on |
 
-The Gemini free tier may use your prompts and photos to improve Google's products. DeepSeek is
-half price off-peak (outside 01:00-04:00 and 06:00-10:00 UTC on weekdays); the app logs the peak
+DeepSeek is half price off-peak (outside 01:00-04:00 and 06:00-10:00 UTC on weekdays); the app logs the peak
 price, so its numbers are an upper bound. OpenRouter adds a fee when you buy credits (5.5% by
 card, 5% in crypto), not per call.
 
@@ -233,7 +232,7 @@ a 404.
 
 ### Items stay untagged, or suggestions fail
 
-- **Items show "untagged" but have their background removed:** no `GOOGLE_GENERATIVE_AI_API_KEY`
+- **Items show "untagged" but have their background removed:** no `DEEPSEEK_API_KEY`
   yet. Add it, restart the API, then use "Re-run tagging" on each item.
 - **Backgrounds aren't removed:** the model file is missing. The API logs `Background removal
   model not downloaded`; run `pnpm --filter @wardrobe/api model:download`.
